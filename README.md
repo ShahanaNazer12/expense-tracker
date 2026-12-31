@@ -30,12 +30,9 @@ The Expense Tracker helps users record, organize, and monitor their daily expens
 
 ```text
 src/
-├── app/
-│   └── store.js
-│
-├── features/
-│   └── expenses/
-│       └── expenseSlice.js
+├── redux/
+│   ├── store.js
+│   └── expenseSlice.js
 │
 ├── components/
 │
