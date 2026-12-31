@@ -34,7 +34,7 @@ src/
 │   ├── store.js
 │   └── expenseSlice.js
 │
-├── components/
+├
 │
 ├── App.jsx
 ├── App.css
