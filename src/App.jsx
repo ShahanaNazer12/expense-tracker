@@ -1,10 +1,19 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
+import axios from "axios";
 
-import { addExpense, deleteExpense } from "./redux/expenseSlice";
+import {
+  setExpenses,
+  addExpense,
+  deleteExpense,
+  setLoading,
+  setError,
+} from "./redux/expenseSlice";
 
 import "./App.css";
+
+const API_URL = "http://localhost:5000/api/expenses";
 
 const categories = [
   "Food",
@@ -15,27 +24,56 @@ const categories = [
 ];
 
 function App() {
+  const dispatch = useDispatch();
+
   // Get expenses from Redux store
   const expenses = useSelector(
     (state) => state.expenses.expenses
   );
 
-  // Get dispatch function
-  const dispatch = useDispatch();
+  const loading = useSelector(
+    (state) => state.expenses.loading
+  );
+
+  const error = useSelector(
+    (state) => state.expenses.error
+  );
 
   // Form states
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Food");
 
+  // Fetch expenses when page loads
+  useEffect(() => {
+    const fetchExpenses = async () => {
+      try {
+        dispatch(setLoading(true));
+        dispatch(setError(null));
+
+        const response = await axios.get(API_URL);
+
+        dispatch(setExpenses(response.data));
+
+      } catch (error) {
+        console.error("Fetch Error:", error);
+        dispatch(setError("Failed to load expenses."));
+      } finally {
+        dispatch(setLoading(false));
+      }
+    };
+
+    fetchExpenses();
+  }, [dispatch]);
+
   // Calculate total expenses
   const totalExpenses = expenses.reduce(
-    (total, expense) => total + expense.amount,
+    (total, expense) => total + Number(expense.amount),
     0
   );
 
   // Add expense
-  const handleAddExpense = (e) => {
+  const handleAddExpense = async (e) => {
     e.preventDefault();
 
     if (!name.trim() || !amount || Number(amount) <= 0) {
@@ -44,25 +82,50 @@ function App() {
     }
 
     const newExpense = {
-      id: crypto.randomUUID(),
-      name: name.trim(),
+      title: name.trim(),
       amount: Number(amount),
-      category: category,
-      date: new Date().toLocaleDateString("en-IN"),
+      category,
+      date: new Date().toISOString(),
     };
 
-    // Send expense to Redux store
-    dispatch(addExpense(newExpense));
+    try {
+      dispatch(setError(null));
 
-    // Clear form
-    setName("");
-    setAmount("");
-    setCategory("Food");
+      // Send expense to backend
+      const response = await axios.post(API_URL, newExpense);
+
+      // Check the POST response
+      console.log("POST Response:", response.data);
+
+      // Update Redux with saved MongoDB document
+    dispatch(addExpense(response.data.expense));
+
+      // Clear form
+      setName("");
+      setAmount("");
+      setCategory("Food");
+
+    } catch (error) {
+      console.error("Add Expense Error:", error);
+      alert("Failed to add expense. Please try again.");
+    }
   };
 
   // Delete expense
-  const handleDeleteExpense = (id) => {
-    dispatch(deleteExpense(id));
+  const handleDeleteExpense = async (id) => {
+    try {
+      dispatch(setError(null));
+
+      // Delete from MongoDB
+      await axios.delete(`${API_URL}/${id}`);
+
+      // Delete from Redux after successful API response
+      dispatch(deleteExpense(id));
+
+    } catch (error) {
+      console.error("Delete Expense Error:", error);
+      alert("Failed to delete expense.");
+    }
   };
 
   return (
@@ -152,7 +215,15 @@ function App() {
             <span>{expenses.length} transactions</span>
           </div>
 
-          {expenses.length === 0 ? (
+          {loading ? (
+            <div className="empty-state">
+              <p>Loading expenses...</p>
+            </div>
+          ) : error ? (
+            <div className="empty-state">
+              <p>{error}</p>
+            </div>
+          ) : expenses.length === 0 ? (
             <div className="empty-state">
               <p>🧾</p>
               <h3>No expenses yet</h3>
@@ -164,7 +235,7 @@ function App() {
               {expenses.map((expense) => (
                 <div
                   className="expense-item"
-                  key={expense.id}
+                  key={expense._id}
                 >
 
                   <div className="expense-icon">
@@ -176,10 +247,11 @@ function App() {
                   </div>
 
                   <div className="expense-details">
-                    <h3>{expense.name}</h3>
+                    <h3>{expense.title}</h3>
 
                     <p>
-                      {expense.category} · {expense.date}
+                      {expense.category} ·{" "}
+                      {new Date(expense.date).toLocaleDateString("en-IN")}
                     </p>
                   </div>
 
@@ -187,7 +259,7 @@ function App() {
 
                     <strong>
                       ₹
-                      {expense.amount.toLocaleString("en-IN", {
+                      {Number(expense.amount).toLocaleString("en-IN", {
                         minimumFractionDigits: 2,
                       })}
                     </strong>
@@ -195,10 +267,8 @@ function App() {
                     <button
                       type="button"
                       className="delete-btn"
-                      onClick={() =>
-                        handleDeleteExpense(expense.id)
-                      }
-                      aria-label={`Delete ${expense.name}`}
+                      onClick={() => handleDeleteExpense(expense._id)}
+                      aria-label={`Delete ${expense.title}`}
                     >
                       Delete
                     </button>
